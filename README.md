@@ -1,107 +1,310 @@
 # Claude Guardian
 
-Claude Guardian is a pre-flight analyzer for Claude Code environments. It inspects a project's Claude Code setup, usage, and risk before you run an expensive session.
+> **Prevent expensive Claude Code mistakes before they happen.**
 
-## Install
+Claude Guardian is a lightweight, local-first pre-flight analyzer for Claude Code. It inspects your project, Claude configuration, and previous usage before launching an expensive Claude session.
 
-For everyday use across any project (recommended), install with the system Python, outside a virtualenv, from this repo:
+The long-term goal is to answer a simple question:
+
+> **"Is now a good time to send this prompt to Claude?"**
+
+Instead of discovering halfway through a large task that you've exhausted your 5-hour usage window, Claude Guardian helps you identify risks *before* invoking Claude Code.
+
+---
+
+# Why Claude Guardian?
+
+Claude Code is incredibly capable, but large prompts can consume substantial usage quota. Long-running repository analysis, code generation, or multi-step refactors may unexpectedly exhaust your available session.
+
+Claude Guardian aims to provide fast, local checks such as:
+
+* Claude environment validation
+* Project inspection
+* Historical usage analysis
+* Prompt risk estimation
+* Recommendations on whether to continue now or wait for a fresh usage window
+
+Everything is designed to run locally whenever possible without consuming Claude usage.
+
+---
+
+# Features
+
+Current commands:
+
+| Command            | Purpose                                                                 |
+| ------------------ | ----------------------------------------------------------------------- |
+| `guardian doctor`  | Validate the Claude Code environment.                                   |
+| `guardian inspect` | Summarize Claude-related project configuration.                         |
+| `guardian usage`   | Analyze Claude Code session history for the current project.            |
+| `guardian risk`    | Combine environment, configuration, and usage into pre-flight warnings. |
+
+---
+
+# Installation
+
+## Global installation (recommended)
+
+Install once using your system Python:
 
 ```bash
 pip install --user -e .
 ```
 
-This puts `guardian` on your user `PATH` (on Windows, under `%APPDATA%\Python\Python3XX\Scripts` — add that directory to `PATH` if it isn't already). Being an editable install, pulling updates to this repo takes effect immediately without reinstalling.
+This installs the `guardian` executable into your user Scripts directory.
 
-For development on Claude Guardian itself, use a virtualenv with test dependencies:
+Being an editable install, future updates to this repository are reflected immediately without reinstalling (unless `pyproject.toml` changes).
+
+---
+
+## Development installation
 
 ```bash
 pip install -e ".[dev]"
 ```
 
-## Usage
+---
 
-Once installed, `guardian` is a normal global command — no need to `cd` back into this repo or activate any venv. Just go to whatever project you want analyzed and run it there:
+# Usage
+
+Claude Guardian is designed to be installed once and used from **any** Claude Code project.
+
+Example:
 
 ```bash
-cd /path/to/some/other/project
+cd /path/to/my-project
+
 guardian doctor
 guardian inspect
 guardian usage
 guardian risk
 ```
 
-Every command reads the **current directory** as the project under analysis — never `claude-guardian` itself (unless that happens to be your cwd).
+Every command analyzes the **current working directory**, not the Claude Guardian repository itself.
 
-| Command | What it does | Exit code |
-|---|---|---|
-| `guardian doctor` | Validates the Claude Code environment: Python version, `.git` present, `CLAUDE.md` present, `.claude/settings.json` present and valid JSON. | `0` if all checks pass, `1` if any fail. |
-| `guardian inspect` | Summarizes the project's Claude Code config: `CLAUDE.md`, `.claude/settings.json`/`settings.local.json`, configured hooks, custom slash commands, custom agents. | Always `0` (informational). |
-| `guardian usage` | Reads Claude Code's own session transcripts for this project and reports session/message/tool-call counts and tokens by model. | Always `0` (informational). |
-| `guardian risk` | Pre-flight risk warnings, combining `doctor`/`inspect`/`usage` signals: missing `CLAUDE.md`, missing git repo, risky permission mode (`bypassPermissions`/`acceptEdits`), high recorded token spend. | `0` if no warnings, `1` if any fire. |
+---
 
-`guardian usage` and `guardian risk` read from Claude Code's own transcripts under `~/.claude/projects/<encoded-project-path>/*.jsonl`, so they only report data for projects you've actually run Claude Code sessions in — a brand-new project will show zero usage until you've used Claude Code there at least once.
+# Command Reference
 
-Non-zero exit codes make `doctor`/`risk` usable as a CI or pre-commit gate, e.g.:
+## guardian doctor
 
-```bash
-guardian doctor && guardian risk || echo "Guardian flagged issues before this expensive run"
+Checks:
+
+* Supported Python version
+* Git repository
+* `CLAUDE.md`
+* `.claude/settings.json`
+* Configuration validity
+
+Exit codes:
+
+* `0` → environment healthy
+* `1` → issues detected
+
+---
+
+## guardian inspect
+
+Displays:
+
+* Claude configuration
+* Local settings
+* Hooks
+* Custom commands
+* Custom agents
+
+Informational only.
+
+Always exits successfully.
+
+---
+
+## guardian usage
+
+Reads Claude Code session transcripts stored under:
+
+```
+~/.claude/projects/
 ```
 
-### Example: running against a different project
+Reports:
+
+* Sessions
+* Messages
+* Tool calls
+* Token usage by model
+
+Projects with no Claude Code history will naturally report zero usage.
+
+---
+
+## guardian risk
+
+Produces pre-flight warnings using information gathered from:
+
+* `doctor`
+* `inspect`
+* `usage`
+
+Current warnings include:
+
+* Missing `CLAUDE.md`
+* Missing Git repository
+* Risky permission configuration
+* High historical token consumption
+
+Exit codes:
+
+* `0` → no warnings
+* `1` → one or more warnings
+
+This makes the command suitable for CI or Git hooks.
+
+Example:
 
 ```bash
-$ cd C:\Users\me\Projects\some-other-repo
+guardian doctor && guardian risk
+```
+
+---
+
+# Example
+
+```text
 $ guardian doctor
-[OK] Python version: 3.12
-[OK] Git repository: found .git
-[!!] CLAUDE.md: not found (no guidance for Claude Code)
-[!!] .claude/settings.json: not found
+
+✓ Python version
+✓ Git repository
+✗ CLAUDE.md missing
+✗ .claude/settings.json missing
 
 Claude Guardian found issues in this environment.
-
-$ guardian usage
-Claude Code usage summary for C:\Users\me\Projects\some-other-repo
-
-- Sessions: 1
-- Messages: 113
-- Tool calls: 36
-- Tokens by model:
-    claude-sonnet-5: 4,645,361
 ```
 
-### Troubleshooting
+---
 
-**`guardian: command not found` / `'guardian' is not recognized`**
+# Development
 
-The install put `guardian.exe` in your Python user Scripts directory, which may not be on `PATH` yet. Find it and add it:
-
-```powershell
-python -c "import site; print(site.ENABLE_USER_SITE and site.getusersitepackages())"
-# guardian.exe lives in the sibling "Scripts" folder of that path, e.g.:
-# C:\Users\<you>\AppData\Roaming\Python\Python3XX\Scripts
-
-# Persist it to your user PATH (no admin needed), then open a new terminal:
-[Environment]::SetEnvironmentVariable(
-    "PATH",
-    [Environment]::GetEnvironmentVariable("PATH","User") + ";C:\Users\<you>\AppData\Roaming\Python\Python3XX\Scripts",
-    "User"
-)
-```
-
-**Results look empty or stale after editing `claude-guardian`'s source**
-
-The install is editable (`-e .`), so changes to `.py` files apply immediately — no reinstall needed. You only need to re-run `pip install --user -e .` after changing `pyproject.toml` itself (e.g. adding a dependency).
-
-**`usage`/`risk` report no data for a project you know has Claude Code history**
-
-`guardian` matches `~/.claude/projects/<encoded-path>/` against the current directory's path with `:`/`\`/`/` replaced by `-`. If you're running `guardian` from a symlink, a different drive letter, or a path Claude Code has never seen, there won't be a matching directory. Run it from the exact path you use when invoking `claude` normally.
-
-## Development
+Install:
 
 ```bash
 pip install -e ".[dev]"
-pytest -q                  # run tests
-python -m compileall src   # sanity-check that all modules compile
 ```
 
-See `CLAUDE.md` for architecture notes and conventions.
+Run tests:
+
+```bash
+pytest -q
+```
+
+Compile all modules:
+
+```bash
+python -m compileall src
+```
+
+---
+
+# Project Structure
+
+```
+claude-guardian/
+├── pyproject.toml
+├── README.md
+├── CLAUDE.md
+└── src/
+    └── claude_guardian/
+        ├── main.py
+        ├── cli.py
+        ├── doctor.py
+        ├── inspect.py
+        ├── usage.py
+        └── risk.py
+```
+
+The CLI entry point is:
+
+```
+guardian -> claude_guardian.main:main
+```
+
+`main.py` is responsible only for launching the application.
+
+Individual commands should remain modular and independent.
+
+---
+
+# Roadmap
+
+Short term:
+
+* Better environment diagnostics
+* Rich terminal output
+* Automated tests
+* CI pipeline
+* Cross-platform validation
+
+Medium term:
+
+* Prompt complexity analysis
+* Repository size estimation
+* Cost prediction
+* Session quota estimation
+* Usage trend analysis
+
+Long term:
+
+* Intelligent scheduling recommendations
+* "Safe to run now?" scoring
+* Prompt optimization suggestions
+* IDE integration
+
+---
+
+# Troubleshooting
+
+### `guardian` is not recognized
+
+Ensure your Python user Scripts directory is available on `PATH`.
+
+### Results appear stale
+
+Editable installs automatically reflect Python source changes.
+
+Only rerun:
+
+```bash
+pip install --user -e .
+```
+
+after changing `pyproject.toml`.
+
+### No usage detected
+
+`guardian usage` only reports Claude Code sessions associated with the current project's path.
+
+Run Guardian from the same directory where you normally invoke Claude Code.
+
+---
+
+# Contributing
+
+Contributions are welcome.
+
+Development principles:
+
+* Local-first
+* Fast execution
+* Minimal dependencies
+* Cross-platform compatibility
+* Modular command architecture
+* Clear exit codes
+* No unnecessary Claude API usage
+
+Every new command should remain independently testable and composable with the rest of the CLI.
+
+---
+
+# License
+
+MIT License.
