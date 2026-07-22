@@ -1,0 +1,32 @@
+# Claude Guardian
+
+Claude Guardian is a pre-flight analyzer for Claude Code environments. It helps inspect Claude Code usage, risks, and project state before execution.
+
+## Current Status
+
+Fourth milestone reached: all four planned commands (`doctor`, `inspect`, `usage`, `risk`) are fully implemented, tested, and verified working against real Claude Code projects — including projects other than this repo. The tool is now installed globally for the user, not just inside this repo's dev venv.
+
+Completed:
+
+* Python package structure, `src/`-layout, `guardian` console script (`claude_guardian.main:main`)
+* Fixed entry-point wiring bug: `src/claude_guardian/main` was a file missing its `.py` extension, so `pip install -e .` produced a `guardian` script that couldn't resolve its entry point. Renamed to `main.py`.
+* `guardian doctor` — real checks against cwd (Python version, `.git`, `CLAUDE.md`, `.claude/settings.json` valid JSON); exits non-zero on any failure.
+* `guardian inspect` — real summary of the cwd project's Claude Code config (`CLAUDE.md`, `.claude/settings.json` + `.local`, hooks, custom commands, custom agents). Scoped to cwd only — a confirmed decision, not a limitation to silently fix.
+* `guardian usage` — reads real Claude Code session transcripts from `~/.claude/projects/<encoded-project-path>/*.jsonl` (discovered by inspecting the actual on-disk format rather than guessing) and reports session/message/tool-call counts plus tokens-by-model for the cwd project.
+* `guardian risk` — pre-flight warnings built on top of `doctor`/`inspect`/`usage` signals: missing `CLAUDE.md`, missing git repo, risky `permissions.defaultMode` (`bypassPermissions`/`acceptEdits`), and high recorded token spend (>5,000,000 tokens). Exits non-zero if any warning fires.
+* Verified end-to-end against a second, unrelated repository (`Kids-Learning-Hub`) — all four commands correctly analyzed that project's own state and its own separate transcript data.
+* Test suite under `tests/test_cli.py`; `pytest -q` passes (17 tests) covering all four commands' logic and CLI wiring.
+* `pyproject.toml` has a `[project.optional-dependencies] dev = ["pytest>=8.0.0"]` group.
+* Installed globally via `pip install --user -e .` (system Python, outside the dev venv) and added `%APPDATA%\Python\Python312\Scripts` to the user `PATH`, so `guardian` now works from any terminal/repo without activating this project's venv. Still editable, so source changes apply immediately.
+* `CLAUDE.md` at repo root documents architecture/conventions for future agents — keep it in sync when adding commands.
+
+## Next Agent Tasks
+
+No blocking decisions remain from prior milestones. Suggested priority order for further work:
+
+1. Add structured output support (e.g. a `--json` flag) to all four commands, for scripting/CI use.
+2. Write `README.md` (does not exist yet) — user-facing install/usage docs, distinct from this `handoff` file (which is for agents) and `CLAUDE.md` (which is for Claude Code specifically).
+3. Consider whether `doctor`/`inspect`/`risk` should gain a `--all` flag to scan every project under `~/.claude/projects/`, now that the encoding/matching logic for that already exists in `find_project_log_dir()` for `usage`/`risk`. Confirm with the user before building — this mirrors the earlier `inspect`-scope decision.
+4. If `cli.py` keeps growing (it's ~340 lines now across four commands), consider splitting `_check_*`/`_inspect_*`/`_risk_*`/usage-transcript logic into separate modules (e.g. `checks.py`, `inspect.py`, `usage.py`) with `cli.py` as a thin Typer composition root. Not urgent yet — only do this when the single file actually becomes hard to navigate, not preemptively.
+
+Avoid introducing unnecessary dependencies. Maintain Python packaging standards, Typer CLI style, clean module boundaries, and global executable compatibility.
